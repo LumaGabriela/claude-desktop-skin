@@ -374,7 +374,7 @@ window.__cskinWheelFn = e => { if (window.__cskinPending && e.target.closest?.('
 document.addEventListener('wheel', window.__cskinWheelFn, { capture: true, passive: true });
 // Sending a message counts as reading that session
 if (window.__cskinEnterFn) window.removeEventListener('keydown', window.__cskinEnterFn, true);
-window.__cskinEnterFn = e => { if (e.key === 'Enter' && !e.shiftKey && e.target.closest?.('.ProseMirror')) { const n = curName(); if (n) markRead(n); } };
+window.__cskinEnterFn = e => { if (e.key === 'Enter' && !e.shiftKey && e.target.closest?.('[data-cds="Editor"], .ProseMirror')) { const n = curName(); if (n) markRead(n); } };
 window.addEventListener('keydown', window.__cskinEnterFn, true);
 document.querySelectorAll('.cskin-read-btn').forEach(e => e.remove());   // fresh button on every apply
 document.getElementById('cskin-settings')?.remove();
@@ -583,7 +583,7 @@ if (window.__cskinRoll) { document.removeEventListener('pointerover', window.__c
 // was plus 8, at most 24, shortened 2026-10-26 when the dots moved to the far right)
 clearInterval(window.__cskinFadeIv);
 window.__cskinFadeIv = setInterval(() => {
-  for (const l of document.querySelectorAll('aside.dframe-sidebar [data-row] .dframe-fade-label[data-overflowing]')) {
+  for (const l of document.querySelectorAll('aside.dframe-sidebar [data-row] :is(.dframe-fade-label[data-overflowing], [data-cds-fade-cut])')) {   // Claude 19 (2026-12-16) cuts names with data-cds-fade-cut instead of data-overflowing
     if (!l.offsetParent || l.scrollLeft > 0) continue;
     const v = Math.min(14, Math.max(6, l.scrollWidth - l.clientWidth + 6)) + 'px';
     if (l.style.getPropertyValue('--cskin-fade') !== v) l.style.setProperty('--cskin-fade', v);
@@ -657,7 +657,7 @@ if (window.__cskinPaneKey) window.removeEventListener('keydown', window.__cskinP
 // Closed with its ✕ the pane is gone, not hidden, so the key has nothing to show. Then it sends /branches (the mod's
 // own reopen command), but only into an EMPTY message box, so a draft is never touched (asked 2026-10-18).
 const reopenBranches = async () => {
-  const pm = document.querySelector('.epitaxy-chat-panel .ProseMirror'); if (!pm) return;
+  const pm = document.querySelector('.epitaxy-chat-panel [data-cds="Editor"], .epitaxy-chat-panel .ProseMirror'); if (!pm) return;
   if (pm.textContent.trim()) { showHint(pm, 'Clear the message box first, or send /branches'); return; }
   if (panesHidden()) setPanesHidden(false);
   pm.focus(); document.execCommand('insertText', false, '/branches');
@@ -954,12 +954,15 @@ window.addEventListener('dblclick', window.__cskinSimReset, true);
 // with up/down buttons; the order is kept per project (localStorage claudeSkin.sessOrder, by the
 // session's permanent key, so renames don't lose it). Sessions not yet placed (new ones) show first.
 // 2026-11-12 (app 5.1231): the box holding a group's sessions now has the class "hidden" (shown anyway) instead of "contents"
-const sessionWraps = blk => [...blk.querySelectorAll('[class*="group/section"] > :is(.contents, .hidden) > .df-drag-shiftable')].filter(w => w.querySelector('[data-row] .dframe-fade-label'));   // the Show more/less row also has data-row
+// 2026-12-09: a chat being renamed swaps its label for an input ([data-editing] / [data-cds-rename-box]), so it is
+// matched too: otherwise it dropped out of the list while renaming (and the skin's chat limit then hid it).
+const isSessionRow = w => !!w.querySelector('[data-row] .dframe-fade-label, [data-row][data-editing], [data-row][data-cds-rename-box]');
+const sessionWraps = blk => [...blk.querySelectorAll('[class*="group/section"] > :is(.contents, .hidden) > .df-drag-shiftable')].filter(isSessionRow);   // the Show more/less row also has data-row
 const visualOrderOf = wraps => wraps.map((w, i) => ({ w, i, o: +(w.style.order || 0) })).sort((a, b) => a.o - b.o || a.i - b.i).map(x => x.w.getAttribute('data-row-key'));
 const visualOrder = blk => visualOrderOf(sessionWraps(blk));
 // nested sessions (2026-10-26): each parent's box of nested chats, ordered on its own and stored under "<project> > <parent key>"
 const nestBoxes = blk => [...blk.querySelectorAll('[class*="group/section"] > :is(.contents, .hidden) > .df-accordion-guide')].map(g => ({ g, pk: g.previousElementSibling?.getAttribute('data-row-key') })).filter(x => x.pk);
-const nestWraps = g => [...g.children].filter(w => w.classList.contains('df-drag-shiftable') && w.getAttribute('data-row-key') && w.querySelector('[data-row] .dframe-fade-label'));
+const nestWraps = g => [...g.children].filter(w => w.classList.contains('df-drag-shiftable') && w.getAttribute('data-row-key') && isSessionRow(w));
 const nestStoreKey = (blk, pk) => blk.dataset.cskinProject + ' > ' + pk;
 const moveIn = (keys, storeKey, key, d) => {
   const i = keys.indexOf(key), j = i + d; if (i < 0 || j < 0 || j >= keys.length) return;
@@ -986,7 +989,12 @@ const applySessionOrder = () => {
       for (const w of g.children) { const on = !!last && w.getAttribute('data-row-key') === last; if (w.hasAttribute('data-cskin-nest-last') !== on) w.toggleAttribute('data-cskin-nest-last', on); }
     }
     // the app's own "Show more / Show less" row (2026-10-22) is not a session: keep it at the bottom
-    for (const w of blk.querySelectorAll('[class*="group/section"] > :is(.contents, .hidden) > .df-drag-shiftable')) if (!w.querySelector('.dframe-fade-label') && /^show (more|less)/i.test(w.textContent.trim()) && w.style.order !== '99999') w.style.order = '99999';
+    for (const w of blk.querySelectorAll('[class*="group/section"] > :is(.contents, .hidden) > .df-drag-shiftable')) {
+      const appRow = !isSessionRow(w) && /^show (more|less)/i.test(w.textContent.trim());
+      if (appRow && w.style.order !== '99999') w.style.order = '99999';
+      // tagged here rather than matched in CSS: a chat being renamed also has no label, and must stay visible
+      if (w.hasAttribute('data-cskin-approw') !== appRow) w.toggleAttribute('data-cskin-approw', appRow);
+    }
     limitChats(blk);
   }
 };
@@ -1008,7 +1016,7 @@ const limitChats = blk => {
   if (blk.hasAttribute('data-cskin-limited') !== (extra > 0 && !open)) blk.toggleAttribute('data-cskin-limited', extra > 0 && !open);
   // opened: the app's own row stays when it offers more chats ("Show more"), but its "Show less" would sit right under
   // the skin's "Show less", so it is hidden then (asked 2026-11-12; the skin's button closes the group)
-  for (const w of sec.querySelectorAll(':scope > .df-drag-shiftable')) { if (w.querySelector('.dframe-fade-label')) continue;
+  for (const w of sec.querySelectorAll(':scope > .df-drag-shiftable')) { if (isSessionRow(w)) continue;
     const dup = open && extra > 0 && /^show less/i.test(w.textContent.trim());
     if (w.hasAttribute('data-cskin-dup') !== dup) w.toggleAttribute('data-cskin-dup', dup); }
   let more = sec.querySelector(':scope > .cskin-more');
@@ -1029,7 +1037,7 @@ const orderSection = name => {
   const sec = document.createElement('div'); sec.className = 'cskin-order';
   const addRow = (w, i, n, onMove, nested) => {
     const row = document.createElement('div'); row.className = 'cskin-order-row' + (nested ? ' cskin-order-nested' : '');
-    const t = document.createElement('span'); t.className = 'cskin-order-name'; t.textContent = labelText(w?.querySelector('.dframe-fade-label')); row.append(t);
+    const t = document.createElement('span'); t.className = 'cskin-order-name'; t.textContent = labelText(w?.querySelector('.dframe-fade-label')) || w?.querySelector('input[aria-label="Rename"]')?.value || ''; row.append(t);
     for (const [gl, d] of [['▲', -1], ['▼', 1]]) {
       const b = document.createElement('button'); b.textContent = gl; b.title = d < 0 ? 'Move up' : 'Move down';
       if ((d < 0 && i === 0) || (d > 0 && i === n - 1)) b.disabled = true;
@@ -1103,7 +1111,7 @@ const usageDots = () => {
 // card is marked data-cskin-notsent and drawn as a small grey "Not sent"; its turn key is remembered.
 if (window.__cskinSendKey) window.removeEventListener('keydown', window.__cskinSendKey, true);
 window.__cskinSendKey = e => {
-  if (e.key === 'Enter' && !e.shiftKey && e.target.closest?.('.epitaxy-chat-panel .ProseMirror')) window.__cskinSubmitAt = Date.now();
+  if (e.key === 'Enter' && !e.shiftKey && e.target.closest?.('.epitaxy-chat-panel :is([data-cds="Editor"], .ProseMirror)')) window.__cskinSubmitAt = Date.now();
   else if (e.key === 'Escape' && window.__cskinSubmitAt && Date.now() - window.__cskinSubmitAt < 6000) window.__cskinCancelAt = Date.now();
 };
 window.addEventListener('keydown', window.__cskinSendKey, true);
@@ -1132,8 +1140,8 @@ const markNotSent = () => {
 // line ending 28px short of that wrap point (12px gap against flicker). Checked on every keystroke too (before the
 // screen redraws), since typing inside a line is not always seen as a page change.
 const composerStack = () => {
-  for (const pm of document.querySelectorAll('.epitaxy-prompt .ProseMirror')) {
-    const shell = pm.closest('[class*="bg-surface-3"]'), grp = shell?.querySelector('div.absolute.bottom-0.right-0, div.absolute.bottom-0.end-0'); if (!grp) continue;
+  for (const pm of document.querySelectorAll('.epitaxy-prompt [data-cds="Editor"], .epitaxy-prompt .ProseMirror')) {
+    const shell = pm.closest('[class*="rounded-composer"][class*="bg-surface-"]'), grp = shell?.querySelector('div.absolute.bottom-0.right-0, div.absolute.bottom-0.end-0'); if (!grp) continue;
     // count the text's own lines (the box itself stretches in tall mode, so its height can't be used)
     const tops = new Set(); let right = 0; const w = document.createTreeWalker(pm, NodeFilter.SHOW_TEXT);
     for (let t; (t = w.nextNode());) { if (!t.textContent.trim()) continue; const r = document.createRange(); r.selectNodeContents(t);
@@ -1147,7 +1155,7 @@ const composerStack = () => {
   }
 };
 if (window.__cskinStackKey) document.removeEventListener('input', window.__cskinStackKey, true);
-window.__cskinStackKey = e => { if (e.target?.closest?.('.epitaxy-prompt .ProseMirror')) try { composerStack(); } catch {} };
+window.__cskinStackKey = e => { if (e.target?.closest?.('.epitaxy-prompt :is([data-cds="Editor"], .ProseMirror)')) try { composerStack(); } catch {} };
 document.addEventListener('input', window.__cskinStackKey, true);
 // --- Status pills (2026-10-21): the row keeps its full width (fit-content made the app's wording picker loop);
 // the grey pill is clipped just past its last item. Width is written only when it changes.
@@ -1190,8 +1198,8 @@ const tagAll = () => {
   applySessionOrder();
   const st = load(), colors = st.colors || {}, splitAt = st.split || CFG.rightColumnStartsAt;
   for (const rec of document.querySelectorAll('[data-testid="sidebar-recents"]')) for (const block of rec.children) {
-    const lab = block.querySelector('button[class*="group/label"]'); if (!lab) continue;
-    const name = clean(lab.textContent);
+    const lab = block.querySelector('button[data-group-toggle], button[class*="group/label"]'); if (!lab) continue;   // data-group-toggle: Claude 18 (2026-12-03); the class was group/label before
+    const name = clean((lab.querySelector('[data-group-name]') || lab).textContent);
     if (block.dataset.cskinProject !== name) block.dataset.cskinProject = name;
     const color = colors[name] || '';
     if (color) { if (block.style.getPropertyValue('--cskin-color') !== color) block.style.setProperty('--cskin-color', color); block.dataset.cskinColored = '1'; }
@@ -1211,7 +1219,7 @@ const tagAll = () => {
     if (!brk && block.dataset.cskinBreak) delete block.dataset.cskinBreak;
     const row = block.querySelector('[class*="group/labelrow"]');
     if (row) {
-      const firstLbl = block.querySelector('button.w-full .dframe-fade-label');
+      const firstLbl = block.querySelector('[data-row-main-button] .dframe-fade-label');   // was button.w-full (Claude 19 renamed it .sb-row-main)
       const first = labelText(firstLbl);
       if (row.dataset.cskinFirst !== first) row.dataset.cskinFirst = first;
       const ids = ((st.projTags || {})[name] || []).slice(0, 1), tags = ids.map(id => (st.tags || []).find(t => t.id === id)).filter(Boolean);
@@ -1245,6 +1253,44 @@ const tagAll = () => {
   }
   try { gSync(); } catch {}   // group grid (2026-11-18)
 };
+
+// --- Colour variables (2026-12-03). Claude 18 removed the variables the skin's colours are built on (--text-000 to
+// --text-500, --bg-000, --bg-100 and --accent-brand, all "H S% L%" triplets used as hsl(var(--text-500) / 0.2)), so
+// every line, hover tint, grey and accent that used them came out invalid. They are brought back here from the app's
+// new colour tokens (--cds-text-primary, --cds-surface-*, --cds-fill-brand), as inline values on <html>, and refreshed
+// when the app switches between light and dark. A variable the app still defines itself is left alone.
+const THEME_VARS = [   // [old name, new token, how far toward the background (0 = the token itself)]
+  ['--text-000', '--cds-text-primary', 0], ['--text-100', '--cds-text-primary', 0], ['--text-200', '--cds-text-primary', .12],
+  ['--text-300', '--cds-text-primary', .3], ['--text-400', '--cds-text-primary', .45], ['--text-500', '--cds-text-primary', .58],
+  ['--bg-000', '--cds-surface-1', 0], ['--bg-100', '--cds-surface-2', 0], ['--accent-brand', '--cds-fill-brand', 0]];
+const colorRgb = (token, probe) => {
+  probe.style.color = ''; probe.style.color = 'var(' + token + ')';
+  const c = getComputedStyle(probe).color; let m = c.match(/rgba?\(([^)]+)\)/);
+  if (m) return m[1].split(/[ ,/]+/).filter(Boolean).slice(0, 3).map(parseFloat);
+  m = c.match(/color\(srgb ([^)]+)\)/); if (m) return m[1].split(/[ /]+/).slice(0, 3).map(v => parseFloat(v) * 255);
+  return null;
+};
+const rgbToHsl = ([r, g, b]) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  let h = 0, s = 0; if (d) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; }
+  return Math.round(h) + ' ' + Math.round(s * 100) + '% ' + Math.round(l * 100) + '%'; };
+const setThemeVars = () => {
+  const root = document.documentElement, cs = getComputedStyle(root), mine = new Set((root.getAttribute('data-cskin-tv') || '').split(',').filter(Boolean));
+  const probe = document.createElement('span'); probe.style.cssText = 'position:fixed;left:-9px;top:-9px;width:1px;height:1px;visibility:hidden'; document.body.append(probe);
+  try {
+    const bg = colorRgb('--cds-surface-1', probe);
+    for (const [name, token, k] of THEME_VARS) {
+      if (cs.getPropertyValue(name).trim() && !mine.has(name)) continue;   // the app defines it itself
+      const c = colorRgb(token, probe); if (!c) continue;
+      const mixed = bg && k ? c.map((v, i) => v + (bg[i] - v) * k) : c;
+      const val = rgbToHsl(mixed); if (root.style.getPropertyValue(name) !== val) root.style.setProperty(name, val); mine.add(name);
+    }
+  } finally { probe.remove(); }
+  const list = [...mine].join(','); if (root.getAttribute('data-cskin-tv') !== list) root.setAttribute('data-cskin-tv', list);
+};
+if (window.__cskinThemeObs) window.__cskinThemeObs.disconnect();
+setThemeVars();
+window.__cskinThemeObs = new MutationObserver(() => { try { setThemeVars(); } catch {} });
+window.__cskinThemeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mode', 'class'] });
 
 // --- Group layout and drag (2026-11-18). The sidebar's groups sit in a two-column grid that this code fills in: each
 // group gets its column (grid-column) and its height (grid-row, 1px rows), so every column stacks on its own and a
@@ -1294,7 +1340,9 @@ const gPlace = (items, cols) => {
 };
 // writes the placement into the groups. opt: heights/cols (kept during a drag), drag + cand (the group being dragged and where it would go)
 const gLayout = (anchor, opt = {}) => {
-  const st = load(), blocks = gBlocks(anchor).filter(gLive); if (!blocks.length) return null;
+  const st = load(), blocks = gBlocks(anchor).filter(gLive);
+  if (!blocks.length) { anchor.removeAttribute('data-cskin-grid'); return null; }
+  if (!anchor.hasAttribute('data-cskin-grid')) anchor.setAttribute('data-cskin-grid', '');
   const spans = new Set(st.span || []), byName = new Map(blocks.map(b => [b.dataset.cskinProject, b]));
   const heights = opt.heights || new Map(blocks.map(b => [b.dataset.cskinProject, gHeight(b)]));
   let items = gOrder([...byName.keys()], st).map(n => ({ name: n, h: heights.get(n) || 0, span: spans.has(n) }));
@@ -1675,7 +1723,7 @@ for (const ev of ['pointerdown', 'mousedown']) document.addEventListener(ev, win
     grip.addEventListener('dblclick', e => { e.stopPropagation(); try { localStorage.removeItem('cskinTtsOffset'); } catch (_) {} paint(); });
     w.append(grip, bk, pp, fw, sp); return w; };
   const offset = () => { if (T.drag) return T.drag; try { return JSON.parse(localStorage.getItem('cskinTtsOffset')) || { dx: 0, dy: 0 }; } catch (_) { return { dx: 0, dy: 0 }; } };
-  const composerRect = () => { const pm = document.querySelector('.epitaxy-chat-panel .ProseMirror'); if (!pm) return null;
+  const composerRect = () => { const pm = document.querySelector('.epitaxy-chat-panel [data-cds="Editor"], .epitaxy-chat-panel .ProseMirror'); if (!pm) return null;
     let x = pm; for (let i = 0; i < 8 && x.parentElement; i++) { x = x.parentElement; if (x.getBoundingClientRect().width > pm.getBoundingClientRect().width + 16) break; }
     return x.getBoundingClientRect(); };
   const paint = () => {
@@ -1709,7 +1757,7 @@ for (const ev of ['pointerdown', 'mousedown']) document.addEventListener(ev, win
 // until the cursor is ~5px above the box edge, which is under the fade; nudge it up to 12px (asked 2026-10-11).
 if (window.__cskinCaretNudge) { document.removeEventListener('input', window.__cskinCaretNudge, true); document.removeEventListener('keyup', window.__cskinCaretNudge, true); }
 window.__cskinCaretNudge = e => {
-  const pm = e.target?.closest?.('.epitaxy-prompt .ProseMirror'); if (!pm) return;
+  const pm = e.target?.closest?.('.epitaxy-prompt :is([data-cds="Editor"], .ProseMirror)'); if (!pm) return;
   requestAnimationFrame(() => {
     const sc = pm.parentElement, sel = getSelection(); if (!sc || !sel || !sel.rangeCount || sc.scrollHeight <= sc.clientHeight) return;
     let r = sel.getRangeAt(0).getBoundingClientRect();
@@ -1746,6 +1794,7 @@ window.__cskinOff = () => {
     root.querySelectorAll('#claude-skin-style, style[id^="cskin-"]').forEach(e => e.remove());
     for (const el of root.querySelectorAll('[data-cskin-cc]')) for (const k of ['position', 'left', 'top', 'right', 'bottom', 'width', 'min-height', 'margin', 'padding', 'background', 'z-index']) el.style.removeProperty(k);
     for (const el of root.querySelectorAll('[data-cskin-nosec]')) el.style.removeProperty('display');
+    if (root === document) for (const n of (document.documentElement.getAttribute('data-cskin-tv') || '').split(',').filter(Boolean)) document.documentElement.style.removeProperty(n);
     for (const el of root.querySelectorAll('.df-recents-anchor > [data-cskin-project]')) for (const k of ['grid-column', 'grid-row', 'translate', 'transform', 'transition']) el.style.removeProperty(k);
     for (const el of root.querySelectorAll('[id^="cskin-"], [class*="cskin-"]')) {
       if (!el.isConnected) continue;
