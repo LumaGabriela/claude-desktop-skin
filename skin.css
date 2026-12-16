@@ -15,14 +15,14 @@ aside.dframe-sidebar [class*="text-[12px]"], aside.dframe-sidebar .truncate { fo
 aside.dframe-sidebar [data-testid="sidebar"] { padding-left: 2px !important; padding-right: 2px !important; }
 aside.dframe-sidebar { --df-row-px: 4px; }
 
-/* The whole session list flows into two columns, like a newspaper: projects fill the left
-   column first, then continue at the top of the right one. A project is never split. */
-aside.dframe-sidebar .df-recents-anchor { column-count: 2; column-gap: 4px; column-fill: auto; }
-/* The right column always starts at the project named in skin-config.json (rightColumnStartsAt) */
-aside.dframe-sidebar .df-recents-anchor > [data-cskin-break] { break-before: column; }
-aside.dframe-sidebar .df-recents-anchor > * { break-inside: avoid; }
-/* No split chosen yet: share the projects evenly between the two columns */
-aside.dframe-sidebar .df-recents-anchor:not(:has(> [data-cskin-break])) { column-fill: balance; }
+/* The session list is a two-column grid (2026-11-18; it was CSS columns, which the app's vertical-only drag could not
+   follow). skin-ui.js (layoutGroups) puts every group in a column (grid-column) and at its height (grid-row, 1px rows),
+   so each column stacks on its own and a group set to "2 columns" spans both. A group is never split. The grid only
+   switches on (data-cskin-grid) once the JS has placed groups: if the app's markup changes and none is found (2026-12-03),
+   the list stays an ordinary single column instead of piling up. */
+aside.dframe-sidebar .df-recents-anchor[data-cskin-grid] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 4px;
+  grid-auto-rows: 1px; align-items: start; }
+aside.dframe-sidebar .df-recents-anchor > [data-cskin-project] { min-width: 0; }
 
 /* Less indent on the left of each session, and less space between the unread dot and the name */
 aside.dframe-sidebar {
@@ -39,6 +39,8 @@ aside.dframe-sidebar .df-label-inset { padding-bottom: 1px !important; padding-l
 
 /* Session rows: start the unread dot right at the edge and put the name right after it */
 aside.dframe-sidebar { --df-row-px: 1px; --df-row-gap: 2px; }
+/* Pinned sessions have an icon in front: keep it off the sidebar's edge (it touched it in Claude 18, 2026-12-03) */
+aside.dframe-sidebar [data-testid="sidebar-pinned"] { --df-row-px: 7px; margin-bottom: 4px; }
 
 /* Hide the top items: New, Artifacts, Routines, Customize (Search stays) */
 aside.dframe-sidebar .static-composer-boot-fade > .shrink-0 > .contents { display: none !important; }   /* New */
@@ -57,7 +59,10 @@ aside.dframe-sidebar .df-recents-anchor [class*="group/labelrow"]::before {     
   transition: height .12s ease, background-color .12s ease, right .12s ease; }
 aside.dframe-sidebar .df-recents-anchor [class*="group/labelrow"]:hover::before {
   height: 7px; background: hsl(var(--text-500) / 0.30); transition-delay: .25s; }
-aside.dframe-sidebar .df-recents-anchor [class*="group/labelrow"] > :not(button[class*="group/label"]):not(.cskin-swatch):not(.cskin-chev):not(.cskin-tags) { display: none !important; }
+aside.dframe-sidebar .df-recents-anchor [class*="group/labelrow"] > :not(h3):not(button[class*="group/label"]):not(.cskin-swatch):not(.cskin-chev):not(.cskin-tags):not(.cskin-gname) { display: none !important; }
+/* Claude 18 (2026-12-03): the name button sits inside an h3 in the row, and has data-group-toggle instead of a group/label class */
+aside.dframe-sidebar .df-recents-anchor [class*="group/labelrow"] > h3 { display: block !important; width: 100% !important; height: 100% !important; margin: 0 !important; flex: 1 1 100% !important; }
+aside.dframe-sidebar .df-recents-anchor [class*="group/labelrow"] button[data-group-toggle],
 aside.dframe-sidebar .df-recents-anchor [class*="group/labelrow"] > button[class*="group/label"] {
   width: 100% !important; height: 100% !important; margin: 0 !important; opacity: 0; cursor: grab; }
 aside.dframe-sidebar .df-recents-anchor > * { padding-bottom: 7px; }
@@ -71,12 +76,11 @@ aside.dframe-sidebar .df-recents-anchor .group:hover .dframe-fade-label[data-ove
   -webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent 100%) !important; }
 
 /* Bold session names (delete this block for normal weight) */
-aside.dframe-sidebar .df-recents-anchor button.w-full .dframe-fade-label { font-weight: 500; }
+aside.dframe-sidebar .df-recents-anchor :is(button.w-full, button.sb-row-main) .dframe-fade-label { font-weight: 500; }
 
 
 
-/* Shorter bar above the sidebar, and less space before the first item */
-html body .dframe-root { --df-header-h: 34px !important; }   /* was 48px */
+/* Less space before the sidebar's first item (the bar above it keeps Claude's height since 2026-11-12) */
 aside.dframe-sidebar [data-testid="sidebar"] { padding-top: 2px !important; }
 
 /* Shorter bar at the bottom of the sidebar (your name and plan) */
@@ -155,7 +159,8 @@ aside.dframe-sidebar [class*="group/labelrow"]:hover .cskin-swatch {
 /* Selected session: clearly darker, with an accent edge */
 aside.dframe-sidebar [data-row][data-selected="focused"], aside.dframe-sidebar [data-row][data-selected="open"] {
   background: hsl(var(--text-500) / 0.26) !important; box-shadow: inset 2px 0 0 hsl(var(--accent-brand)); }
-aside.dframe-sidebar [data-row][data-selected="focused"] button.w-full, aside.dframe-sidebar [data-row][data-selected="open"] button.w-full {
+aside.dframe-sidebar [data-row][data-selected="focused"] :is(button.w-full, button.sb-row-main),
+aside.dframe-sidebar [data-row][data-selected="open"] :is(button.w-full, button.sb-row-main) {
   color: hsl(var(--text-000)) !important; }
 
 /* Collapsed projects (the arrow on a project's line): only the line shows. Hovering the project opens it for a
@@ -181,22 +186,18 @@ aside.dframe-sidebar .df-recents-anchor > [data-cskin-peek] :is(.cskin-chev, .cs
 aside.dframe-sidebar .df-recents-anchor > [data-cskin-peek] .cskin-tags { opacity: 0; }
 
 /* Message box: at most about 8 lines tall, then it scrolls */
-.dframe-content [class*="max-h-96"]:has(> .ProseMirror) { max-height: calc(8lh + 6px) !important; }
+.dframe-content .epitaxy-prompt-input { max-height: calc(8lh + 6px) !important; }
 
-/* Top-right buttons Terminal / Changes / Browser live in the ⋮ menu instead (added by tag.js) */
-.dframe-content .epitaxy-titlebar button[aria-label="Terminal"],
-.dframe-content .epitaxy-titlebar button[aria-label="Changes"],
-.dframe-content .epitaxy-titlebar button[aria-label="Browser"],
-.dframe-content .epitaxy-titlebar button[aria-label="Files"] { display: none !important; }   /* Files: moved into the ⋮ menu by tag.js, like the others (2026-10-09) */
+/* Top-right buttons Terminal / Changes / Browser / Files / Session rail: they used to move into the ⋮ menu; since
+   2026-11-12 (asked) they stay in the top bar, as in Claude itself */
 .cskin-menu-item { cursor: default; }
 .cskin-menu-item:hover { background: var(--cds-fill-ghost-hover, hsl(var(--text-500) / 0.08)); }
 .cskin-menu-item .cskin-keys { color: var(--cds-text-muted, hsl(var(--text-400))); margin-left: 12px; }
 .cskin-menu-item .cskin-on { color: var(--cds-fill-accent, hsl(var(--accent-brand))); font-size: 8px; margin-left: 6px; }
 .cskin-menu-sep { height: 1px; margin: 4px 6px; background: hsl(var(--text-500) / 0.15); }
 
-/* Shorter top bar above the chat */
-.dframe-content .epitaxy-titlebar { height: 26px !important; }
-div:has(> div > div > .tiles-shell) { padding-top: 3px !important; }
+/* The chat's top bar keeps Claude's own height, spacing and title size (asked 2026-11-12; the skin used to shrink it
+   to 26px with the buttons 1px from the top, set --df-header-h to 34px and the title to 11.5px) */
 
 /* Bar above the sidebar: no Back/Forward; the sidebar's Search box becomes a magnifier button here */
 aside.dframe-sidebar .df-titlebar button[aria-label="Back"],
@@ -218,7 +219,7 @@ aside.dframe-sidebar .df-titlebar .cskin-sched { display: flex; align-items: cen
   color: hsl(var(--text-300)); -webkit-app-region: no-drag; }
 aside.dframe-sidebar .df-titlebar .cskin-sched:hover { background: hsl(var(--text-500) / 0.12); color: hsl(var(--text-100)); }
 /* no Hide sidebar button in the sidebar's top bar (⌘B does it); frees room for ＋ and search */
-aside.dframe-sidebar > .df-titlebar > div:has(> button[aria-label="Hide sidebar"]) { display: none !important; }
+aside.dframe-sidebar > .df-titlebar > div:has(button[aria-label="Hide sidebar"]) { display: none !important; }   /* :has(button), not :has(> button): Claude 18 (2026-12-03) wraps it in display:contents divs */
 
 /* Sidebar width: our own resize handle on the right edge replaces the app's (which stops at 242 px).
    Range 170–600 px; double-click the edge to go back to the app's width. */
@@ -281,7 +282,6 @@ aside.dframe-sidebar .df-recents-anchor [class*="group/labelrow"]:has(.cskin-tag
 .epitaxy-chat-panel [class*="--chat-column-gutter-start"] { --chat-gutter: 12px !important; }
 
 /* Session name in the chat's top bar: smaller (was 13px) */
-.epitaxy-titlebar button.truncate[class*="text-body-medium"] { font-size: 11.5px !important; }
 
 /* Message action bar (copy / branch / pin / read aloud / time): always visible instead of on hover, and smaller */
 .epitaxy-chat-panel [data-cds="MessageActions"]:not([data-deferred]) { opacity: 1 !important; scale: 1 !important; visibility: visible !important; pointer-events: auto !important; zoom: .8; }
@@ -304,14 +304,14 @@ aside.dframe-sidebar .df-recents-anchor [class*="group/labelrow"]:has(.cskin-tag
    (tag.js sets data-cskin-end on the chat panel when it is) and fades out once you reach the end.
    Style picked with claudeSkin.endCue: glow (default: orange rim + soft glow), edge (orange line along the box's
    top edge), notch (small orange pill above the box), none. */
-.epitaxy-prompt [class*="bg-surface-3"][class*="rounded-composer"]::after { content: ""; position: absolute; pointer-events: none;
+.epitaxy-prompt [class*="rounded-composer"][class*="bg-surface-"]::after { content: ""; position: absolute; pointer-events: none;
   opacity: 0; transition: opacity .25s ease; }
-.epitaxy-chat-panel:not([data-cskin-end]) .epitaxy-prompt [class*="bg-surface-3"][class*="rounded-composer"]::after { opacity: 1; }
-html[data-cskin-endcue="edge"] .epitaxy-prompt [class*="bg-surface-3"][class*="rounded-composer"]::after {
+.epitaxy-chat-panel:not([data-cskin-end]) .epitaxy-prompt [class*="rounded-composer"][class*="bg-surface-"]::after { opacity: 1; }
+html[data-cskin-endcue="edge"] .epitaxy-prompt [class*="rounded-composer"][class*="bg-surface-"]::after {
   inset: 0; border-radius: inherit; box-shadow: inset 0 2px 0 hsl(var(--accent-brand)); }
-html[data-cskin-endcue="notch"] .epitaxy-prompt [class*="bg-surface-3"][class*="rounded-composer"]::after {
+html[data-cskin-endcue="notch"] .epitaxy-prompt [class*="rounded-composer"][class*="bg-surface-"]::after {
   top: -7px; left: 50%; width: 36px; height: 3px; transform: translateX(-50%); border-radius: 3px; background: hsl(var(--accent-brand)); }
-html[data-cskin-endcue="glow"] .epitaxy-prompt [class*="bg-surface-3"][class*="rounded-composer"]::after {
+html[data-cskin-endcue="glow"] .epitaxy-prompt [class*="rounded-composer"][class*="bg-surface-"]::after {
   inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px hsl(var(--accent-brand) / 0.75), 0 -6px 22px -8px hsl(var(--accent-brand) / 0.65); }
 
 /* Mod side panes (see tag.js): can be dragged down to 160px (the app stops at 280px), and hide on demand */
@@ -393,8 +393,8 @@ aside.dframe-sidebar .df-label-inset:not(.df-recents-anchor *) { padding-left: 8
 [data-testid="pending-nav-body"] > .relative.h-full.w-full > div > div:has(.tiles-shell) { padding-right: 3px !important; padding-bottom: 3px !important; }
 /* - The message box: less space beside the text (box 8px -> 5px each side, text 4px -> 2px, right gap for the
      send button 30px -> 24px) */
-.epitaxy-prompt [class*="bg-surface-3"][class*="rounded-composer"] { padding-left: 5px !important; padding-right: 5px !important; }
-.epitaxy-prompt [class*="max-h-96"]:has(> .ProseMirror) { padding-left: 0 !important; }   /* was 2px: put the cursor 2px right of the placeholder (2026-10-15) */
+.epitaxy-prompt [class*="rounded-composer"][class*="bg-surface-"] { padding-left: 5px !important; padding-right: 5px !important; }
+.epitaxy-prompt .epitaxy-prompt-input { padding-left: 0 !important; }   /* was 2px: put the cursor 2px right of the placeholder (2026-10-15) */
 .epitaxy-prompt [class*="pr-[var(--cmp"] { padding-right: 24px !important; }
 
 /* Simulator panel width chosen with the skin's own drag (tag.js): the app locks its divider in a narrow window */
@@ -476,16 +476,16 @@ aside [data-jump-hint-row]:has(> kbd) :is([data-row-decoration], .df-tail-mark) 
 
 /* Input box: let the text scroll all the way to the box edge (the app clips it 8px inside, which looks like bars),
    with a soft fade at top and bottom instead of a hard cut */
-.epitaxy-prompt [class*="max-h-96"]:has(> .ProseMirror) {
+.epitaxy-prompt .epitaxy-prompt-input {
   margin-block: -8px !important; padding-top: 10px !important; padding-bottom: 10px !important;
   max-height: calc(8lh + 22px) !important; min-height: calc(var(--cmp-row-h) + 16px) !important;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 9px, #000 calc(100% - 9px), transparent 100%);
           mask-image: linear-gradient(to bottom, transparent 0, #000 9px, #000 calc(100% - 9px), transparent 100%);
 }
 /* keep the "Type / for commands" placeholder on the cursor's line after the scroller stretch above */
-.epitaxy-prompt div.relative:has(> [class*="max-h-96"] > .ProseMirror) > span.pointer-events-none.absolute { top: 10px !important; }
+.epitaxy-prompt div.relative:has(> .epitaxy-prompt-input) > span.pointer-events-none.absolute { top: 1px !important; }   /* 10px before Claude 18 (2026-12-03: the editor no longer has the old inner padding) */
 /* same for the suggested-prompt ghost text (a separate absolute overlay, 2px top padding by default) */
-.epitaxy-prompt div.relative:has(> div.relative > [class*="max-h-96"] > .ProseMirror) > div.absolute.inset-0.overflow-hidden { padding-top: 12px !important; }
+.epitaxy-prompt div.relative:has(> div.relative > .epitaxy-prompt-input) > div.absolute.inset-0 { padding-top: 5px !important; }   /* 12px before Claude 18 */
 
 /* Folded project: when the peek closes, the arrow and colour dot vanish at once (no 0.6 s linger over the tags) */
 aside.dframe-sidebar .df-recents-anchor > [data-cskin-folded]:not([data-cskin-peek]) [class*="group/labelrow"]:not(:hover) :is(.cskin-chev, .cskin-swatch) {
@@ -500,13 +500,11 @@ aside.dframe-sidebar .df-recents-anchor > [data-cskin-folded]:not([data-cskin-pe
    isn't cut off by the pane's top edge (2026-10-14) */
 [data-tile-host="plugin"] .pointer-events-auto.isolate[class*="overflow-y"] { padding-top: 4px !important; }
 
-/* Session rail (new in the 2026-10-14 app update): moved into the ⋮ menu by tag.js like Terminal, Changes, Browser, Files */
-.dframe-content .epitaxy-titlebar button[aria-label$="session rail"] { display: none !important; }
 
 /* 2026-10-14 app update. Forks: a forked session is filed under the one it came from with a guide line and an
    extra indent; the skin keeps every session flat in its project instead (the order is the skin's own anyway). */
-aside.dframe-sidebar .df-family { --df-row-indent: 0px !important; }
-aside.dframe-sidebar .df-family::before, aside.dframe-sidebar .df-family::after { display: none !important; }
+aside.dframe-sidebar :is(.df-family, .df-stepped-family, .df-accordion-guide) { --df-row-indent: 0px !important; }
+aside.dframe-sidebar :is(.df-family, .df-stepped-family)::before, aside.dframe-sidebar :is(.df-family, .df-stepped-family)::after { display: none !important; }
 /* Status dots moved to the right end of the row and shrank to 6px: back to 8px */
 aside.dframe-sidebar [data-row-decoration] [data-cds="Pulse"] { width: 8px !important; height: 8px !important; }
 /* The skin's sticky unread: idle sessions have no mark any more, so it draws its own dot where the app's sits,
@@ -522,7 +520,7 @@ aside.dframe-sidebar [data-row], aside.dframe-sidebar [data-row] > button[data-r
 aside.dframe-sidebar [data-row] { margin-bottom: 0 !important; }
 
 /* Cursor sat ~1px above the placeholder / suggestion text: the typing area starts 1px lower (2026-10-15) */
-.epitaxy-prompt [class*="max-h-96"]:has(> .ProseMirror) { padding-top: 13px !important; max-height: calc(8lh + 25px) !important; min-height: calc(var(--cmp-row-h) + 17px) !important; }
+.epitaxy-prompt .epitaxy-prompt-input { padding-top: 13px !important; max-height: calc(8lh + 25px) !important; min-height: calc(var(--cmp-row-h) + 17px) !important; }
 
 /* Sidebar top bar, tighter (2026-10-15): the app reserves 74px for the window buttons, which only need ~52px,
    and the row ran 8px past the sidebar (magnifier clipped). Smaller spacer, narrower Chat/Code switch, small gaps. */
@@ -607,7 +605,7 @@ html[data-cskin-pane-w] div[style*="flex-direction: row"]:not(:has(> div > .tile
 .epitaxy-prompt [data-cskin-tall] div.absolute.bottom-0:is(.right-0, .end-0) div.flex.items-center.gap-2 { position: relative; }
 .epitaxy-prompt [data-cskin-tall] div.absolute.bottom-0:is(.right-0, .end-0) div.flex.items-center.gap-2 > .inline-flex:has(> button[aria-label^="Press and hold"]) { position: absolute; right: 0; bottom: calc(100% + 1px); }
 .epitaxy-prompt [data-cskin-tall] :is([class*="pr-[var(--cmp-trail-w"], [class*="pe-[var(--cmp-trail-w"]) { padding-right: 34px !important; }
-.epitaxy-prompt [data-cskin-tall] [class*="max-h-96"]:has(> .ProseMirror) { min-height: 64px !important; }
+.epitaxy-prompt [data-cskin-tall] .epitaxy-prompt-input { min-height: 64px !important; }
 .epitaxy-prompt [data-cskin-tall] div.absolute.bottom-0:is(.right-0, .end-0) div.flex.items-center.gap-2 { transform: translateY(3px); }   /* even gap above mic and below send */
 .epitaxy-prompt [data-cskin-tall] div.absolute.bottom-0:is(.right-0, .end-0) :is(button[aria-label^="Press and hold"], button[aria-label="Stop"], button[aria-label^="Send"]) { zoom: 0.9; }
 
@@ -640,11 +638,11 @@ aside.dframe-sidebar .df-accordion-guide::before, aside.dframe-sidebar .df-accor
    filled bar draws 1px, on different pixels, so the line looked patched together. Same day: the grey is now the
    project bar's grey (hsl(220 8% 55%) at 60%, made solid), branches 7px long with a 4px curve (were 6px / 5px hooks), nested names 9px in. The fold arrow stays hidden (tag.js keeps
    parents unfolded). Forks stay flat (rules above). */
-aside.dframe-sidebar .df-accordion-guide.df-family { --df-row-indent: 9px !important; --cskin-tree: color-mix(in srgb, hsl(220 8% 55%) 60%, hsl(var(--bg-000))); position: relative; }
-aside.dframe-sidebar .df-accordion-guide.df-family > .df-drag-shiftable::before { content: ""; position: absolute; left: 4px; top: 0;
+aside.dframe-sidebar .df-accordion-guide { --df-row-indent: 9px !important; --cskin-tree: color-mix(in srgb, hsl(220 8% 55%) 60%, hsl(var(--bg-000))); position: relative; }
+aside.dframe-sidebar .df-accordion-guide > .df-drag-shiftable::before { content: ""; position: absolute; left: 4px; top: 0;
   width: 7px; height: calc(50% + 0.5px); box-sizing: border-box; border-left: 1px solid var(--cskin-tree); border-bottom: 1px solid var(--cskin-tree);
   border-bottom-left-radius: 4px; pointer-events: none; z-index: 1; }
-aside.dframe-sidebar .df-accordion-guide.df-family > .df-drag-shiftable:not([data-cskin-nest-last])::after { content: ""; position: absolute; left: 4px;
+aside.dframe-sidebar .df-accordion-guide > .df-drag-shiftable:not([data-cskin-nest-last])::after { content: ""; position: absolute; left: 4px;
   top: calc(50% - 4px); bottom: 0; width: 0; border-left: 1px solid var(--cskin-tree); pointer-events: none; z-index: 1; }
 
 /* 2026-10-23 update: a running session lost its grey dot; instead the name gets a shimmer that runs ~1 s on, ~1 s off,
@@ -672,8 +670,8 @@ aside.dframe-sidebar .df-recents-anchor [class*="group/labelrow"]:hover::before 
 
 /* 2026-10-23 update: the New and Search rows came back at the top of the session list (.dframe-nav-scroll > .shrink-0);
    the skin's ＋ and magnifier in the top bar replace them (＋ clicks the hidden New row, the magnifier sends ⌘K) */
-aside.dframe-sidebar .dframe-nav-scroll button[data-row-nav]:is([aria-keyshortcuts="Meta+n"], [aria-keyshortcuts="Meta+k"]) { display: none !important; }
-aside.dframe-sidebar .dframe-nav-scroll > .shrink-0:has(button[data-row-nav]:is([aria-keyshortcuts="Meta+n"], [aria-keyshortcuts="Meta+k"])):not(:has([data-row]:not([aria-keyshortcuts="Meta+n"], [aria-keyshortcuts="Meta+k"]))) { display: none !important; }
+aside.dframe-sidebar .dframe-nav-scroll button[data-row-nav]:is([aria-keyshortcuts="Meta+n"], [aria-keyshortcuts$="Meta+k"]) { display: none !important; }
+aside.dframe-sidebar .dframe-nav-scroll > .shrink-0:has(button[data-row-nav]:is([aria-keyshortcuts="Meta+n"], [aria-keyshortcuts$="Meta+k"])):not(:has([data-row]:not([aria-keyshortcuts="Meta+n"], [aria-keyshortcuts$="Meta+k"]))) { display: none !important; }
 
 /* 2026-10-23 update swapped the app's status colours: "Unread response" went grey (--cds-text-muted) and "Awaiting
    input" went blue (--cds-fill-accent). That clashed with the skin's blue sticky unread dot and grey running dot.
@@ -756,3 +754,155 @@ aside.dframe-sidebar [data-row]:has([data-row-decoration]:empty) button[data-row
    gap) is 5px, and the room the skin keeps for its own dots is 9px. tag.js also shortened the fade on cut-off names
    (overflow plus 6px, at most 14px; it was plus 8px, at most 24px). */
 aside.dframe-sidebar [data-row] > button[data-row-main-button] > span.shrink-0:last-child:not(:first-child) { margin-inline-end: 9px !important; }
+
+/* 2026-11-12: wide chat (the ↔ button at the left end of the row under the message box; tag.js addWideToggle).
+   The chat column uses the panel's full width, 2rem in from each side. The app draws one column box per turn (your
+   messages, Claude's replies, status lines) plus one for the message box, each capped at about 840px and centred;
+   all of them lose the cap and get the same 2rem, so your messages, the replies and the box share the same edges.
+   (The first version lifted only the boxes around Claude's replies, so your messages stayed in the narrow column.) */
+html[data-cskin-wide] .epitaxy-chat-panel [class*="--chat-column-gutter-start"] { max-width: none !important;
+  padding-left: 2rem !important; padding-right: 2rem !important; }
+/* the message box's column: 2rem plus the scroll bar room the message list keeps on each side (tag.js applyWide) */
+html[data-cskin-wide] .epitaxy-chat-panel [class*="--chat-column-gutter-start"]:has(.epitaxy-prompt) {
+  padding-left: calc(2rem + var(--cskin-wide-sg-l, 0px)) !important; padding-right: calc(2rem + var(--cskin-wide-sg-r, 0px)) !important; }
+html[data-cskin-wide] .epitaxy-chat-panel .epitaxy-approval-card:has(.epitaxy-answer-option) { max-width: 100% !important; }
+.cskin-wide-toggle, .cskin-settings-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 7px; background: none; color: hsl(var(--text-500)); cursor: pointer; }
+.cskin-settings-btn:hover, .cskin-wide-toggle:hover { background: hsl(var(--text-500) / 0.12); color: hsl(var(--text-100)); }
+.cskin-wide-toggle.on { color: var(--cds-fill-accent, hsl(var(--accent-brand))); }
+
+/* 2026-11-12: each group's name above its bar. The row gets 12px more on top (a margin, so the bar, arrow, dot and
+   tags stay where they were); the name sits in it, inside the group's box. Click it for the same menu as the bar.
+   Your own name for a group comes from the menu (tag.js renameHead); hovering the name shows the app's name. */
+html:not([data-cskin-nogname]) aside.dframe-sidebar .df-recents-anchor [class*="group/labelrow"]:has(> .cskin-gname) { margin-top: 13px !important; }
+html[data-cskin-nogname] aside.dframe-sidebar .df-recents-anchor .cskin-gname { display: none !important; }   /* switched off in the skin's settings */
+aside.dframe-sidebar .df-recents-anchor .cskin-gname { position: absolute; left: 6px; right: 6px; bottom: 100%; z-index: 2;
+  font-size: 9.5px; font-weight: 600; line-height: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+  color: color-mix(in srgb, var(--cskin-c, hsl(var(--text-400))) 55%, hsl(var(--text-200))); }
+aside.dframe-sidebar .df-recents-anchor .cskin-gname:hover { color: hsl(var(--text-100)); }
+
+/* Dragging a group (skin-ui.js, group drag): the group lifts and follows the pointer; a dashed slot in its colour shows
+   where it will land, and the other groups slide out of the way (grid placement + a short move animation). */
+/* The app moves its own groups with 'transform' and draws a lifted backdrop; the skin moves them with 'translate', so the
+   app's must stay out of the way. */
+aside.dframe-sidebar .df-recents-anchor > [data-cskin-project] { transform: none !important; }
+aside.dframe-sidebar .df-recents-anchor > .df-section-lifted::before { display: none !important; }
+.cskin-gdrag, .cskin-gdrag * { user-select: none !important; -webkit-user-select: none !important; cursor: grabbing !important; }
+.cskin-gdrag aside.dframe-sidebar .df-recents-anchor > * { pointer-events: none !important; }   /* no hover bars or tooltips while dragging */
+aside.dframe-sidebar .df-recents-anchor > [data-cskin-lifted] { position: relative; z-index: 40; will-change: translate; border-radius: 8px;
+  background: var(--df-sidebar-bg, hsl(var(--bg-000)));
+  box-shadow: 0 12px 28px -10px hsl(0 0% 0% / .45), 0 0 0 1.5px color-mix(in srgb, var(--cskin-c, hsl(220 8% 55%)) 70%, transparent); }
+aside.dframe-sidebar .df-recents-anchor > .cskin-gslot { align-self: stretch; z-index: 0; pointer-events: none; border-radius: 8px; padding: 0 !important;
+  border: 1.5px dashed color-mix(in srgb, var(--cskin-gc, hsl(var(--accent-brand))) 75%, transparent);
+  background: color-mix(in srgb, var(--cskin-gc, hsl(var(--accent-brand))) 10%, transparent); animation: cskin-gslot-in .15s ease-out; }
+@keyframes cskin-gslot-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* the group menu: name with a rename pencil, the 1 / 2 columns switch */
+#cskin-palette .cskin-p-rename { display: flex; align-items: center; gap: 4px; cursor: text; }
+#cskin-palette .cskin-p-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#cskin-palette .cskin-p-edit { flex: none; display: inline-flex; padding: 2px; border: 0; border-radius: 5px; background: none; color: hsl(var(--text-400)); cursor: pointer; }
+#cskin-palette .cskin-p-edit:hover { background: hsl(var(--text-500) / 0.14); color: hsl(var(--text-100)); }
+#cskin-palette .cskin-name-in { width: 100%; box-sizing: border-box; font-weight: 600; }
+#cskin-palette .cskin-span-row { cursor: default; justify-content: space-between; }
+#cskin-palette .cskin-span-row:hover { background: none; }
+#cskin-palette .cskin-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: hsl(var(--text-500) / 0.10); }
+#cskin-palette .cskin-seg button { border: 0; border-radius: 5px; padding: 2px 7px; background: none; color: hsl(var(--text-300)); font: inherit; font-size: 11px; cursor: pointer; }
+#cskin-palette .cskin-seg button.on { background: hsl(var(--bg-000)); color: hsl(var(--text-100)); box-shadow: 0 0 0 1px hsl(var(--text-500) / 0.18); }
+
+/* 2026-11-12: Home / Code switch cut off at the top. The app pulls it up 12px into the sidebar's top padding, which
+   the skin cut to 2px, so 10px of it went under the sidebar's clipped edge. */
+aside.dframe-sidebar [data-testid="sidebar"] > [data-segmented] { margin-top: 0 !important; }
+
+/* 2026-11-12: skin settings menu (the gear under the message box, tag.js openSettings): on/off switches */
+#cskin-settings { position: fixed; z-index: 99999; min-width: 190px; background: hsl(var(--bg-000)); color: hsl(var(--text-100));
+  border: 1px solid hsl(var(--text-500) / 0.18); border-radius: 10px; padding: 7px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); font-size: 12px; }
+#cskin-settings .cskin-p-head { font-size: 12px; font-weight: 600; margin: 0 2px 6px; }
+#cskin-settings .cskin-set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 5px 6px;
+  border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#cskin-settings .cskin-set-row:hover { background: hsl(var(--text-500) / 0.12); }
+.cskin-switch { flex: none; position: relative; width: 26px; height: 15px; border-radius: 999px; background: hsl(var(--text-500) / 0.35); transition: background .12s; }
+.cskin-switch i { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: left .12s; }
+.cskin-switch.on { background: var(--cds-fill-accent, hsl(var(--accent-brand))); }
+.cskin-switch.on i { left: 13px; }
+
+/* 2026-11-12: the groups sat 2px from the sidebar's left edge and 4px from its right edge (the scroll area ends 2px
+   short of the sidebar). 2px more on the left of the group list makes both sides 4px. */
+aside.dframe-sidebar .df-recents-anchor { margin-left: 2px !important; }
+
+/* 2026-11-12: wide chat with the session rail open (⋮ → Session rail). The app then centres the chat by keeping the
+   rail's width empty on BOTH sides (320px each), and gives the message box its own fixed width (about 420px). In wide
+   mode the empty space on the left goes, the right one stays (the rail sits there), and the message box spans the same
+   width as the messages. Closed rail: these values are 0 and nothing changes. */
+html[data-cskin-wide] .epitaxy-chat-panel [class*="ps-[var(--session-rail-band-start)]"] { padding-left: 0 !important; }
+html[data-cskin-wide] .epitaxy-chat-panel [data-autoscroll-container="true"] { margin-left: 0 !important; padding-left: 0 !important; }
+html[data-cskin-wide] .epitaxy-chat-panel [data-epitaxy-chat-column] { margin-left: 0 !important;
+  margin-right: calc(var(--session-rail-w, 0px) + var(--session-rail-end, 0px)) !important; width: auto !important; flex-shrink: 1 !important; }
+#cskin-settings .cskin-set-off { margin-top: 4px; border-top: 1px solid hsl(var(--text-500) / 0.14); border-radius: 0 0 6px 6px; padding-top: 7px; color: hsl(var(--text-300)); }
+#cskin-settings .cskin-set-off:hover { color: hsl(var(--text-100)); }
+
+/* 2026-11-12, Claude app 5.1231.2: fixes for this version.
+   - Group bars: the app's group button now sits inside an h3, which the skin hides with the rest of the row; the h3 is
+     brought back, invisible, over the whole bar, so the bar is the app's own handle again (grab cursor, dragging). */
+aside.dframe-sidebar .df-recents-anchor [class*="group/labelrow"] > h3:not(#cskin-none) { display: flex !important; position: absolute; inset: 0; margin: 0 !important; opacity: 0; }
+aside.dframe-sidebar .df-recents-anchor [class*="group/labelrow"] > h3 > button { width: 100% !important; height: 100% !important; margin: 0 !important; cursor: grab; }
+
+/* 2026-11-12: chats per group (gear menu). Chats past the limit are hidden (tag.js limitChats marks them); the skin's
+   "Show N more" row replaces the app's own Show more row until the group is opened. */
+aside.dframe-sidebar :is([data-cskin-over], [data-cskin-dup]) { display: none !important; }
+aside.dframe-sidebar [data-cskin-limited] [class*="group/section"] > :is(.contents, .hidden) > .df-drag-shiftable[data-cskin-approw] { display: none !important; }
+aside.dframe-sidebar .cskin-more { display: block; width: 100%; height: var(--df-row-h, 20px); padding: 0 6px; border: 0; border-radius: 6px; background: none;
+  text-align: left; font: inherit; font-size: calc(var(--df-row-font, 10.5px) - 1px); color: hsl(var(--text-400)); cursor: pointer; }
+aside.dframe-sidebar .cskin-more:hover { background: hsl(var(--text-500) / 0.10); color: hsl(var(--text-100)); }
+#cskin-settings .cskin-set-num { cursor: default; }
+#cskin-settings .cskin-set-num:hover { background: none; }
+#cskin-settings .cskin-num-box { display: inline-flex; align-items: center; gap: 8px; }
+#cskin-settings .cskin-num { width: 42px; padding: 1px 4px; border: 1px solid hsl(var(--text-500) / 0.3); border-radius: 5px; background: hsl(var(--bg-100)); color: inherit; font: inherit; }
+#cskin-settings .cskin-num:disabled { opacity: .45; }
+#cskin-settings .cskin-unl { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: hsl(var(--text-300)); cursor: pointer; }
+
+#cskin-settings .cskin-unit { font-size: 11px; color: hsl(var(--text-400)); margin-left: -5px; }
+
+
+/* 2026-12-16, Claude app 19 (the "hub" sidebar). The rows were rebuilt: a row is now li.sb-row with
+   button.sb-row-main inside it, the "⋮" sits in its own [data-row-controls] box, New and Search are lists of their
+   own at the top, the title bar keeps 84px for the window buttons, and a name that does not fit is cut hard
+   ([data-cds-fade-cut]) instead of faded ([data-overflowing] is gone). These rules put the skin back on them. */
+
+/* New and Search at the top of the list: the skin's ＋ and magnifier in the top bar do the same. Their buttons were
+   already hidden, but since the update each sits in its own list, which kept the row's height as empty space. */
+aside.dframe-sidebar .dframe-nav-scroll ul:has(> li[data-row] > button[data-row-nav]:is([aria-keyshortcuts="Meta+n"], [aria-keyshortcuts$="Meta+k"])) { display: none !important; }
+
+/* No "⋮" on a session row (right-click has the same menu): it moved out of the row's button into [data-row-controls],
+   where it showed over the status dot. */
+aside.dframe-sidebar [data-row] > [data-row-controls]:has(button[aria-label^="More options"]) { display: none !important; }
+
+/* Top bar: the app now keeps 84px for the window buttons (they need about 52), which pushed ＋, the magnifier and the
+   clock to the middle of the bar. */
+aside.dframe-sidebar > .df-titlebar { padding-left: 54px !important; }
+/* the Home / Code switch sits in its own row (.df-top-row) since the update and ran 2px past the sidebar's edge */
+aside.dframe-sidebar .df-top-row { margin-left: auto !important; margin-right: 10px !important; width: max-content !important; }   /* the app keeps 168px on its left, which is more than the row is wide */
+
+/* A name too long for its row is simply clipped now: the soft fade at its end is put back, as long as the overflow
+   (skin-ui.js sets --cskin-fade per name, the overflow plus 6px, at most 14px). */
+aside.dframe-sidebar [data-row] [data-cds-fade-cut] {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--cskin-fade, 10px)), transparent 100%) !important;
+          mask-image: linear-gradient(90deg, #000 calc(100% - var(--cskin-fade, 10px)), transparent 100%) !important; }
+/* the names that keep room for a dot on their right fade just before it, as they did */
+aside.dframe-sidebar [data-row][data-cskin-unread] [data-cds-fade-cut],
+aside.dframe-sidebar [data-row]:has([data-attention="working"]) [data-cds-fade-cut] {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 9px), transparent 100%) !important;
+          mask-image: linear-gradient(90deg, #000 calc(100% - 9px), transparent 100%) !important; }
+
+/* The status dot's box is positioned by the app now, so the -1.5px that used to pull it right in the row's flow
+   pushed it past the sidebar's edge instead. */
+aside.dframe-sidebar [data-row] > [data-row-decoration] { margin-inline-end: 0 !important; }
+
+/* The chat column was rebuilt too (2026-12-16): it is .code-column-measure / .code-column-gutters now, with its own
+   padding and a 768px cap, and the --chat-column-gutter-start variable the skin used is gone. Half the side spacing
+   again, and the wide-chat button (↔) lifts the cap on the new column. */
+.epitaxy-chat-panel :is([class*="--chat-gutter-start"], [class*="--chat-column-gutter-start"]) { --chat-gutter: 12px !important; --chat-gutter-start: 8px !important; }
+.epitaxy-chat-panel .code-column-gutters { padding-inline: 20px !important; }
+html[data-cskin-wide] .epitaxy-chat-panel :is(.code-column-measure, .code-column-gutters) { max-width: none !important; padding-inline: 2rem !important; }
+/* the message box's column: 2rem plus the scroll bar room the message list keeps on each side (skin-ui.js applyWide) */
+html[data-cskin-wide] .epitaxy-chat-panel .code-column-gutters:has(.epitaxy-prompt) {
+  padding-left: calc(2rem + var(--cskin-wide-sg-l, 0px)) !important; padding-right: calc(2rem + var(--cskin-wide-sg-r, 0px)) !important; }
